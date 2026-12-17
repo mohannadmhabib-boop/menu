@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كيو آر الترابيزات</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;800&family=Cairo:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.ctl{display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.ctl label{font-weight:700;font-size:14px}.ctl input{width:110px}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;padding:16px}
+.qr{background:#fff;color:#2a1a12;border:3px solid var(--brew);border-radius:22px;padding:16px;text-align:center;break-inside:avoid}
+.qr .logo{border-color:#3b241855;color:#3b2418;margin:0 auto;width:56px;height:56px}
+.qr .code{display:grid;place-items:center;margin:12px auto}
+.qr b{display:block;font-size:22px}.qr small{color:#7a6458}
+@media print{.ctl{display:none}.qgrid{grid-template-columns:repeat(3,1fr)}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="ctl"><label>عدد الترابيزات<br><input type="number" id="n" value="12" min="1" max="200"></label><button class="b-blue" id="gen">اعمل الكيو آر</button><button class="b-gray" id="print">اطبع</button><span class="note">كل كود بيفتح المنيو على رقم الترابيزة بتاعته.</span></div>
+<div class="qgrid" id="grid"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const base=location.origin+location.pathname.replace(/qr\.html$/,"");
+function gen(){const n=Math.max(1,Math.min(200,+document.getElementById("n").value||1)),g=document.getElementById("grid");g.innerHTML="";
+ for(let i=1;i<=n;i++){const d=document.createElement("div");d.className="qr";d.innerHTML=`<div class="logo">لوجو</div><div class="code"></div><b class="disp">ترابيزة ${i}</b><small>صوّر الكود واطلب من موبايلك</small>`;g.append(d);
+  new QRCode(d.querySelector(".code"),{text:base+"?t="+i,width:170,height:170,correctLevel:QRCode.CorrectLevel.M})}}
+document.getElementById("gen").onclick=gen;document.getElementById("print").onclick=()=>print();gen();
+}
+</script>
+</body>
+</html>

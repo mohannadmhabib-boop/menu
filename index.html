@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3b2418">
+<title>المنيو · اطلب من ترابيزتك</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;800&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+html,body{height:100%}
+body{background:var(--soft)}
+.screen{max-width:560px;margin:auto;height:100%;min-height:0;border-radius:0}
+.hero{padding-top:max(20px,env(safe-area-inset-top))}
+</style>
+</head>
+<body>
+<div class="screen" id="screen">
+ <div class="view on" id="vMenu">
+  <div class="scr" id="menuScr">
+   <button class="track" id="trackBar" hidden></button>
+   <div class="hero">
+    <div class="brand"><div class="logo">لوجو</div><div><b class="disp" id="shopName"></b><span id="shopTag"></span></div></div>
+    <div class="pill">ترابيزة رقم <span id="tableNo"></span></div>
+    <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="دوّر على صنف…" aria-label="بحث في المنيو"></label>
+   </div>
+   <div id="pausedMsg" class="paused" hidden>الطلب من الموبايل متوقف مؤقتًا، اطلب من الكاشير مباشرة</div>
+   <div id="offersWrap" hidden><div class="sec-h"><h3 class="disp">عروض النهارده</h3><span class="note">اسحب يمين وشمال</span></div><div class="offers" id="offers"></div></div>
+   <nav class="cats" id="cats"></nav>
+   <div class="grid" id="grid"><p class="empty">بنحمّل المنيو…</p></div>
+  </div>
+  <div class="promo" id="promo" hidden role="dialog" aria-label="عرض">
+   <button class="x" id="promoX" aria-label="اقفل العرض"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+   <div class="ico" id="promoIco"></div>
+   <div style="flex:1"><b id="promoT"></b><div class="note">عرض لفترة محدودة</div><div class="acts"><del id="promoOld"></del><strong id="promoNew"></strong><button class="go" id="promoGo">أضفه</button></div></div>
+  </div>
+  <button class="bar" id="cartBar" hidden><span><i id="barCount"></i>عرض الطلب</span><span id="barTotal"></span></button>
+ </div>
+
+ <div class="view" id="vCart"><div class="scr"><div class="head"><button data-go="vMenu">→ المنيو</button><span class="disp">طلبك</span></div><div class="wrap" id="cartBody"></div></div></div>
+
+ <div class="view" id="vPay"><div class="scr"><div class="head"><button data-go="vCart">→ رجوع</button><span class="disp">الدفع والتأكيد</span></div>
+  <div class="wrap">
+   <div class="row tot"><span>المطلوب دفعه</span><span id="payTotal"></span></div>
+   <div class="field"><b>هتدفع بإيه؟</b><div class="opts" style="margin:0"><label><input type="radio" name="pm" value="instapay" checked>إنستاباي</label><label><input type="radio" name="pm" value="wallet">محفظة موبايل</label></div>
+    <div class="paybox"><div class="note" id="payHint"></div><div class="num" id="payNum"></div><button id="copyNum">نسخ</button> <span class="note" id="copied"></span></div></div>
+   <div class="field"><b>١. حوّل المبلغ وارفع سكرين التحويل</b><label class="up"><input type="file" id="shot" accept="image/*" hidden><span id="upTxt">اضغط هنا لرفع السكرين</span></label></div>
+   <div class="field"><b>٢. رقم موبايل عليه واتساب</b><input id="phone" inputmode="tel" placeholder="01xxxxxxxxx" dir="ltr" autocomplete="tel"><span class="note">هنبعتلك رسالة أول ما الأوردر يجهز</span></div>
+   <div class="field"><b>ملاحظات (اختياري)</b><textarea id="memo" rows="2" maxlength="300" placeholder="مثلًا: سكر خفيف"></textarea></div>
+   <p class="err" id="payErr"></p><button class="primary" id="send">ابعت الطلب</button>
+  </div></div></div>
+
+ <div class="view" id="vStatus"><div class="scr"><div class="status" id="statusBody"></div></div></div>
+ <div id="sheetHost"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="icons.js"></script>
+<script>
+{
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const TABLE=Math.max(1,Math.min(200,parseInt(new URLSearchParams(location.search).get("t"))||1));
+$("#tableNo").textContent=ar(TABLE);$("#shopName").textContent=SHOP.name;$("#shopTag").textContent=SHOP.tagline;
+let CATS=[],ITEMS=[],OFFERS=[],SET={size_up:15},cart=[],cur=0,shotBlob=null,pollT=null,promoSeen=false;
+const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const it=id=>ITEMS.find(i=>i.id==id),cat=i=>CATS[i.ci]||{ic:"cup",color:"#eee"},of=id=>OFFERS.find(o=>o.id==id);
+async function load(){
+ const [c,m,o,s]=await Promise.all([sb.from("categories").select("*").order("sort"),sb.from("menu_items").select("*").order("sort"),sb.from("offers").select("*").eq("active",true).order("sort"),sb.from("settings").select("*").eq("id",1).single()]);
+ if(c.error||m.error||o.error||s.error){$("#grid").innerHTML=`<p class="empty">في مشكلة في التحميل، حدّث الصفحة.</p>`;return}
+ CATS=c.data;SET=s.data;
+ ITEMS=m.data.map(x=>({id:x.id,ci:CATS.findIndex(k=>k.id==x.cat_id),ar:x.ar,en:x.en,p:x.price,sz:x.sizes,tag:x.tag,off:!x.available}));
+ OFFERS=o.data;cart=cart.filter(l=>l.kind=="b"?of(l.id):it(l.id)&&!it(l.id).off);
+ renderMenu();
+}
+const offerOld=o=>o.items.reduce((a,id)=>a+(it(id)?.p||0),0);
+const activeOffers=()=>OFFERS.filter(o=>o.items.every(id=>it(id)&&!it(id).off));
+const linePrice=l=>l.kind=="b"?of(l.id).price:it(l.id).p+(l.big?SET.size_up:0);
+const cartTotal=()=>cart.reduce((a,l)=>a+linePrice(l)*l.q,0);
+const cartSave=()=>cart.filter(l=>l.kind=="b").reduce((a,l)=>a+(offerOld(of(l.id))-of(l.id).price)*l.q,0);
+const cartCount=()=>cart.reduce((a,l)=>a+l.q,0);
+const qtyOf=id=>cart.filter(l=>l.kind=="i"&&l.id==id).reduce((a,l)=>a+l.q,0);
+function bump(){const b=$("#cartBar");b.classList.remove("bump");void b.offsetWidth;b.classList.add("bump")}
+function addLine(n){const f=cart.find(l=>l.kind==n.kind&&l.id==n.id&&!!l.big==!!n.big);if(f)f.q=Math.min(20,f.q+n.q);else cart.push(n);bump();renderMenu()}
+function renderOffers(){
+ const L=activeOffers();$("#offersWrap").hidden=!L.length||!!$("#q").value.trim();
+ $("#offers").innerHTML=L.map(o=>`<div class="offer" style="background:linear-gradient(135deg,${esc(o.color)},${esc(o.color)}cc)"><span class="save">وفّر ${egp(offerOld(o)-o.price)}</span><div><div class="t disp">${esc(o.title)}</div><div class="s">${esc(o.sub)}</div></div><div class="pr"><del>${egp(offerOld(o))}</del><b>${egp(o.price)}</b>${SET.paused?"":`<button data-offer="${esc(o.id)}">أضف العرض</button>`}</div></div>`).join("");
+}
+function card(i){
+ const c=cat(i),q=qtyOf(i.id);
+ return `<div class="card ${i.off?"off":""}" data-item="${i.id}" role="button" tabindex="${i.off?-1:0}" aria-label="${esc(i.ar)}">${q?`<span class="qbadge">${ar(q)}</span>`:""}<div class="ill" style="background:${esc(c.color)}">${svg(c.ic)}${i.tag&&!i.off?`<span class="tag">${i.tag=="top"?"الأكثر طلبًا":"جديد"}</span>`:""}${i.off?`<span class="tag" style="color:var(--bad)">خلصان</span>`:""}</div><div class="n">${esc(i.ar)}</div><div class="en">${esc(i.en)}</div><div class="ft"><span class="price">${egp(i.p)}</span>${i.off||SET.paused?"":`<button class="add" data-quick="${i.id}" aria-label="أضف ${esc(i.ar)}">+</button>`}</div></div>`;
+}
+function renderMenu(anim){
+ const q=$("#q").value.trim().toLowerCase();
+ $("#pausedMsg").hidden=!SET.paused;renderOffers();
+ $("#cats").innerHTML=CATS.map((c,i)=>`<button data-c="${i}" class="${i==cur&&!q?"on":""}">${esc(c.ar)}</button>`).join("");
+ const L=q?ITEMS.filter(i=>i.ar.includes(q)||i.en.toLowerCase().includes(q)):ITEMS.filter(i=>i.ci==cur);
+ const g=$("#grid");g.innerHTML=L.length?L.map(card).join(""):`<p class="empty">مفيش صنف بالاسم ده</p>`;
+ if(anim){g.classList.remove("swap");void g.offsetWidth;g.classList.add("swap")}
+ const n=cartCount();$("#cartBar").hidden=!n;$("#barCount").textContent=ar(n);$("#barTotal").textContent=egp(cartTotal());
+ $("#promo").style.bottom=n?"82px":"12px";
+}
+$("#cats").onclick=e=>{const b=e.target.closest("[data-c]");if(!b)return;cur=+b.dataset.c;$("#q").value="";renderMenu(true);const nb=$(`#cats [data-c="${cur}"]`);nb&&nb.scrollIntoView({inline:"center",block:"nearest",behavior:"smooth"});const top=$("#cats").offsetTop;if($("#menuScr").scrollTop>top)$("#menuScr").scrollTo({top,behavior:"smooth"})};
+$("#q").oninput=()=>renderMenu(true);
+function showPromo(){const o=activeOffers()[0];if(!o||promoSeen||SET.paused||!$("#vMenu").classList.contains("on"))return;
+ $("#promoIco").style.background=o.color;$("#promoIco").innerHTML=svg(o.ic);$("#promoT").textContent=o.title+": "+o.sub;$("#promoOld").textContent=egp(offerOld(o));$("#promoNew").textContent=egp(o.price);$("#promoGo").dataset.offer=o.id;$("#promo").hidden=false;promoSeen=true}
+const hidePromo=()=>{$("#promo").hidden=true};
+$("#promoX").onclick=hidePromo;
+$("#menuScr").addEventListener("scroll",()=>{if(!$("#promo").hidden&&$("#menuScr").scrollTop>260)hidePromo()},{passive:true});
+function openSheet(id){
+ const i=it(id),c=cat(i);let q=1;const host=$("#sheetHost");
+ host.innerHTML=`<div class="dim" data-close-sheet></div><div class="sheet" role="dialog" aria-label="${esc(i.ar)}"><div class="grab"></div><button class="x" data-close-sheet aria-label="اقفل"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="ill" style="background:${esc(c.color)}">${svg(c.ic)}</div><h2 class="disp">${esc(i.ar)}</h2><div class="note" style="direction:ltr;text-align:end">${esc(i.en)}</div>${i.sz?`<div class="opts"><label><input type="radio" name="sz" value="0" checked>عادي<br><span class="note">${egp(i.p)}</span></label><label><input type="radio" name="sz" value="1">كبير<br><span class="note">${egp(i.p+SET.size_up)}</span></label></div>`:`<div style="height:12px"></div>`}<div style="display:flex;gap:12px;align-items:center"><div class="stepper"><button id="sm" aria-label="أقل">−</button><span id="sq"></span><button id="sp" aria-label="أكتر">+</button></div><button class="addbig" id="sAdd"></button></div></div>`;
+ const big=()=>{const r=host.querySelector("input[name=sz]:checked");return !!r&&r.value=="1"};
+ const upd=()=>{$("#sq").textContent=ar(q);$("#sAdd").textContent=`أضف للطلب (${egp((i.p+(big()?SET.size_up:0))*q)})`};upd();
+ host.querySelectorAll("input[name=sz]").forEach(r=>r.onchange=upd);
+ $("#sm").onclick=()=>{q=Math.max(1,q-1);upd()};$("#sp").onclick=()=>{q=Math.min(20,q+1);upd()};
+ $("#sAdd").onclick=()=>{addLine({kind:"i",id,q,big:i.sz&&big()});host.innerHTML=""};
+}
+$("#screen").addEventListener("click",e=>{
+ if(e.target.closest("[data-close-sheet]")){$("#sheetHost").innerHTML="";return}
+ const qa=e.target.closest("[data-quick]");if(qa){addLine({kind:"i",id:+qa.dataset.quick,q:1,big:false});return}
+ const o=e.target.closest("[data-offer]");if(o){addLine({kind:"b",id:o.dataset.offer,q:1});if(o.id=="promoGo")hidePromo();return}
+ const c=e.target.closest("[data-item]");if(c&&!it(c.dataset.item).off&&!SET.paused){openSheet(+c.dataset.item);return}
+ const g=e.target.closest("[data-go]");if(g)go(g.dataset.go);
+ const ch=e.target.closest("[data-ch]");if(ch){const l=cart[+ch.dataset.i];l.q+= +ch.dataset.ch;if(l.q<=0)cart.splice(+ch.dataset.i,1);renderMenu();renderCart()}
+});
+$("#screen").addEventListener("keydown",e=>{if((e.key=="Enter"||e.key==" ")&&e.target.matches("[data-item]")){e.preventDefault();e.target.click()}if(e.key=="Escape")$("#sheetHost").innerHTML=""});
+$("#cartBar").onclick=()=>go("vCart");
+const lineName=l=>l.kind=="b"?"عرض "+of(l.id).title:it(l.id).ar+(l.big?" (كبير)":"");
+const lineSub=l=>l.kind=="b"?of(l.id).sub:it(l.id).en;
+const lineIcon=l=>l.kind=="b"?{c:of(l.id).color,ic:of(l.id).ic}:{c:cat(it(l.id)).color,ic:cat(it(l.id)).ic};
+function renderCart(){
+ const sv=cartSave();
+ $("#cartBody").innerHTML=cart.length?cart.map((l,i)=>{const ic=lineIcon(l);return `<div class="line"><div class="mini" style="background:${esc(ic.c)}">${svg(ic.ic)}</div><div class="txt"><b>${esc(lineName(l))}</b><span class="note">${esc(lineSub(l))}</span><div class="price">${egp(linePrice(l)*l.q)}</div></div><div class="stepper"><button data-ch="-1" data-i="${i}" aria-label="أقل">−</button><span>${ar(l.q)}</span><button data-ch="1" data-i="${i}" aria-label="أكتر">+</button></div></div>`}).join("")+`${sv?`<div class="saving">وفّرت ${egp(sv)} بالعروض</div>`:""}<div class="row tot"><span>الإجمالي</span><span>${egp(cartTotal())}</span></div><p class="note">الطلب هيتسجل على ترابيزة ${ar(TABLE)}</p><button class="primary" data-go="vPay">كمّل للدفع</button>`:`<p class="empty" style="margin-top:30px">السلة فاضية</p><button class="primary" data-go="vMenu">ارجع للمنيو</button>`;
+}
+function go(v){$$(".view").forEach(x=>x.classList.toggle("on",x.id==v));$("#sheetHost").innerHTML="";hidePromo();if(v=="vCart")renderCart();if(v=="vPay"){$("#payTotal").textContent=egp(cartTotal());setPM()}}
+function setPM(){const m=$("input[name=pm]:checked").value;$("#payNum").textContent=m=="instapay"?SET.instapay:SET.wallet;$("#payHint").textContent=m=="instapay"?"حوّل على عنوان إنستاباي ده":"حوّل على رقم المحفظة ده";$("#copied").textContent=""}
+$$("input[name=pm]").forEach(r=>r.onchange=setPM);
+$("#copyNum").onclick=async()=>{try{await navigator.clipboard.writeText($("#payNum").textContent.replace(/\s/g,""));$("#copied").textContent="اتنسخ"}catch(e){$("#copied").textContent="انسخه يدويًا"}};
+$("#shot").onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,1200/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);c.toBlob(b=>{shotBlob=b;$("#upTxt").innerHTML=`<img src="${c.toDataURL("image/jpeg",.5)}" alt="">تم الرفع (اضغط للتغيير)`},"image/jpeg",.72);URL.revokeObjectURL(img.src)};img.onerror=()=>$("#payErr").textContent="الصورة دي مش مدعومة، جرّب سكرين تاني";img.src=URL.createObjectURL(f)};
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+$("#send").onclick=async()=>{
+ const ph=$("#phone").value.replace(/\D/g,"");let err="";
+ if(!cart.length)err="السلة فاضية";else if(!shotBlob)err="ارفع سكرين التحويل الأول";else if(!/^01[0125]\d{8}$/.test(ph))err="اكتب رقم موبايل مصري صح (١١ رقم يبدأ بـ 01)";
+ $("#payErr").textContent=err;if(err)return;
+ const btn=$("#send");btn.disabled=true;btn.textContent="بنبعت الطلب…";
+ try{
+  const path=uuid()+".jpg";
+  const up=await sb.storage.from("shots").upload(path,shotBlob,{contentType:"image/jpeg"});if(up.error)throw new Error("upload");
+  const r=await sb.rpc("place_order",{p_table:TABLE,p_lines:cart.map(l=>({kind:l.kind,id:l.id,q:l.q,big:!!l.big})),p_method:$("input[name=pm]:checked").value,p_shot:path,p_phone:ph,p_memo:$("#memo").value});
+  if(r.error)throw new Error(r.error.message);
+  const o=r.data[0];ls.set("qr_order",{token:o.order_token,t:Date.now()});
+  cart=[];shotBlob=null;$("#upTxt").textContent="اضغط هنا لرفع السكرين";$("#memo").value="";renderMenu();go("vStatus");track(o.order_token);
+ }catch(e){const m=String(e.message||"");$("#payErr").textContent=m.includes("paused")?"الطلب متوقف مؤقتًا دلوقتي، اطلب من الكاشير.":m.includes("unavailable")?"في صنف أو عرض في طلبك مبقاش متاح، شيله وجرّب تاني.":"حصلت مشكلة، اتأكد من النت وجرّب تاني.";if(m.includes("unavailable"))load()}
+ finally{btn.disabled=false;btn.textContent="ابعت الطلب"}
+};
+async function track(token){
+ clearTimeout(pollT);const r=await sb.rpc("get_order",{p_token:token});const o=r.data&&r.data[0],tb=$("#trackBar");
+ if(!o){tb.hidden=true;$("#statusBody").innerHTML=`<p class="note">مش لاقيين الطلب.</p><button class="primary" data-go="vMenu">المنيو</button>`;return}
+ if(o.status=="rejected"){tb.hidden=true;ls.set("qr_order",null);$("#statusBody").innerHTML=`<div class="big" style="color:var(--bad)">!</div><h2>الطلب اترفض</h2><p>السبب: <b>${esc(o.reason||"")}</b></p><p class="note">كلّم الكاشير أو اطلب تاني.</p><button class="primary" data-go="vMenu">ارجع للمنيو</button>`;return}
+ const k=["new","prep","ready","done"].indexOf(o.status),st=["مستني الكاشير يتأكد من التحويل","اتأكد، أوردرك بيتجهز","جاهز! تعالى استلمه من الكاشير","اتسلّم، بالهنا والشفا"];
+ $("#statusBody").innerHTML=`<p class="note">رقم الأوردر</p><div class="big disp">${ar(o.order_id)}</div><p class="note">ترابيزة ${ar(o.table_no)}، الحساب ${egp(o.total)}</p><div class="steps">${st.map((t,i)=>`<div class="st ${i<=k?"on":""} ${i==k&&k<3?"now":""}"><i>${i<k?"✓":ar(i+1)}</i>${t}</div>`).join("")}</div><p class="note">الصفحة دي بتتحدث لوحدها، وهيوصلك واتساب لما يجهز.</p><button class="ghost" data-go="vMenu">اطلب حاجة تانية</button>`;
+ tb.hidden=k>=3;tb.textContent=`عندك أوردر رقم ${ar(o.order_id)} شغال، دوس هنا تتابع حالته`;tb.onclick=()=>{go("vStatus");track(token)};
+ if(k<3)pollT=setTimeout(()=>track(token),4000);else ls.set("qr_order",null);
+}
+load().then(()=>setTimeout(showPromo,3500));
+const saved=ls.get("qr_order");if(saved&&saved.token&&Date.now()-saved.t<6*3600e3)track(saved.token);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#3b2418">
+<title>شاشة الكاشير</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;800&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.top button{background:#ffffff22;color:#fff;min-height:38px}
+.live{font-size:13px;font-weight:700}.live i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-inline-end:5px}.live.on i{background:#3ccf7a}
+.desk{border-radius:0;border:0;min-height:calc(100vh - 70px)}
+.box{background:var(--panel);border-radius:22px;padding:24px;width:100%;max-width:380px;box-shadow:0 20px 50px -30px #3b241888}
+.box input{margin:6px 0}
+.set{max-width:460px}.set label{display:block;margin:10px 0;font-weight:700;font-size:14px}
+</style>
+</head>
+<body>
+<header class="top"><h1 class="disp">شاشة الكاشير</h1><span class="live" id="live" hidden><i></i><span>متصل</span></span><button id="logout" hidden>خروج</button></header>
+<div class="desk">
+ <section id="login" class="gate" hidden><form class="box" id="loginForm">
+  <h2 class="disp" style="margin:0 0 12px">دخول الكاشير</h2>
+  <input type="text" id="user" placeholder="اسم المستخدم" dir="ltr" autocomplete="username" autocapitalize="none" required aria-label="اسم المستخدم">
+  <input type="password" id="pass" placeholder="الباسورد" dir="ltr" autocomplete="current-password" required aria-label="الباسورد">
+  <p class="err" id="loginErr"></p><button class="primary" type="submit">دخول</button></form></section>
+ <section id="shift" class="gate" hidden><div class="box"><h2 class="disp" style="margin:0 0 6px">أهلًا</h2><p class="note">دوس الزرار عشان يشتغل صوت التنبيه لباقي الشيفت، وسيب الشاشة مفتوحة.</p><button class="primary" id="startShift">ابدأ الشيفت</button></div></section>
+ <section id="app" hidden>
+  <div class="dtop"><div class="tabs"><button class="on" data-tab="pOrders">الأوردرات <span id="tabBadge"></span></button><button data-tab="pStock">الأصناف المتاحة</button><button data-tab="pOffers">العروض</button><button data-tab="pDay">تقفيل اليوم</button><button data-tab="pSet">الإعدادات</button></div>
+   <label class="tog"><input type="checkbox" id="pause">إيقاف الطلبات مؤقتًا</label></div>
+  <div id="pOrders" class="cols">
+   <div class="col" data-s="new"><h4>جديد: اتأكد من الفلوس <span id="cNew">0</span></h4><div id="lNew"></div></div>
+   <div class="col" data-s="prep"><h4>بيتجهز <span id="cPrep">0</span></h4><div id="lPrep"></div></div>
+   <div class="col" data-s="ready"><h4>جاهز للاستلام <span id="cReady">0</span></h4><div id="lReady"></div></div>
+  </div>
+  <div id="pStock" class="pane" hidden><p class="note">شيل العلامة من أي صنف خلص، فيظهر للعميل "خلصان" ومينفعش يطلبه.</p><div id="stockList"></div></div>
+  <div id="pOffers" class="pane" hidden><p class="note">العروض اللي عليها علامة بتظهر للعميل فوق المنيو، وأول واحد فيهم بيطلع كإعلان صغير بيتقفل بلمسة.</p><div id="offerAdmin"></div></div>
+  <div id="pDay" class="pane" hidden></div>
+  <div id="pSet" class="pane" hidden><div class="set">
+   <label>عنوان إنستاباي اللي يظهر للعميل<input id="sInsta" dir="ltr"></label>
+   <label>رقم المحفظة اللي يظهر للعميل<input id="sWallet" dir="ltr"></label>
+   <button class="b-blue" id="saveSet">حفظ</button> <span class="note" id="setMsg"></span></div></div>
+ </section>
+</div>
+<div class="modal" id="mImg"><div class="box" style="max-width:640px"><img id="bigImg" alt="سكرين التحويل"><button class="b-gray" style="width:100%;margin-top:10px" data-close>قفل</button></div></div>
+<div class="modal" id="mRej"><div class="box"><h3 style="margin:0">سبب الرفض</h3><p class="note">العميل هيشوف السبب على موبايله.</p><div class="reasons" id="reasons"></div><button class="b-gray" style="width:100%" data-close>إلغاء</button></div></div>
+<div class="modal" id="mWa"><div class="box"><h3 style="margin:0">الطلب اترفض</h3><p>تحب تبعتله رسالة واتساب كمان؟</p><div class="acts2"><a class="b-wa" id="waRej" target="_blank" rel="noopener" data-close>ابعت واتساب</a><button class="b-gray" data-close>لأ، خلاص</button></div></div></div>
+<div class="modal" id="mErr"><div class="box"><p>التعديل متسجلش، اتأكد من النت.</p><button class="b-gray" style="width:100%" data-close>تمام</button></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const REASONS=["الفلوس موصلتش","المبلغ المحوّل ناقص","السكرين مش واضح، ابعته تاني","صنف من الطلب خلصان","المكان هيقفل دلوقتي"];
+let orders=[],menu=[],cats=[],offers=[],known=new Set(),fresh=new Set(),urls={},audio=null,first=true,rejId=null;
+const show=id=>["login","shift","app"].forEach(x=>$("#"+x).hidden=x!=id);
+const err=()=>$("#mErr").classList.add("on");
+async function boot(){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session){show("login");return}
+ const st=await sb.from("staff").select("user_id").eq("user_id",session.user.id).maybeSingle();
+ if(!st.data){await sb.auth.signOut();show("login");$("#loginErr").textContent="الحساب ده مش متسجل ككاشير.";return}
+ $("#logout").hidden=false;show("shift");
+}
+$("#loginForm").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent="";
+ const u=$("#user").value.trim().toLowerCase(),email=u.includes("@")?u:u+"@"+SHOP.userDomain;
+ const r=await sb.auth.signInWithPassword({email,password:$("#pass").value});
+ if(r.error){$("#loginErr").textContent="اسم المستخدم أو الباسورد غلط";return}$("#pass").value="";boot()};
+$("#logout").onclick=async()=>{await sb.auth.signOut();location.reload()};
+$("#startShift").onclick=()=>{try{audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}try{navigator.wakeLock&&navigator.wakeLock.request("screen")}catch(e){}show("app");start()};
+async function start(){
+ await Promise.all([loadOrders(),loadMenu()]);
+ sb.channel("orders-live").on("postgres_changes",{event:"*",schema:"public",table:"orders"},()=>loadOrders())
+  .subscribe(s=>{$("#live").hidden=false;$("#live").classList.toggle("on",s=="SUBSCRIBED");$("#live span").textContent=s=="SUBSCRIBED"?"متصل":"بيعيد الاتصال…"});
+ setInterval(loadOrders,20000);
+ setInterval(()=>{if(fresh.size)ring();$$("[data-age]").forEach(el=>el.textContent=ago(el.dataset.age))},5000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadOrders()});
+}
+async function loadOrders(){
+ const d=new Date();d.setHours(4,0,0,0);if(new Date()<d)d.setDate(d.getDate()-1);
+ const r=await sb.from("orders").select("*").gte("created_at",d.toISOString()).order("created_at");if(r.error)return;orders=r.data;
+ for(const o of orders){if(!known.has(o.id)){known.add(o.id);if(!first&&o.status=="new"){fresh.add(o.id);ring()}}if(o.status!="new")fresh.delete(o.id)}
+ first=false;
+ await Promise.all(orders.filter(o=>["new","prep","ready"].includes(o.status)&&!urls[o.shot_path]).map(async o=>{const s=await sb.storage.from("shots").createSignedUrl(o.shot_path,6*3600);if(s.data)urls[o.shot_path]=s.data.signedUrl}));
+ renderBoard();renderDay();
+}
+async function loadMenu(){
+ const [c,m,o,s]=await Promise.all([sb.from("categories").select("*").order("sort"),sb.from("menu_items").select("*").order("sort"),sb.from("offers").select("*").order("sort"),sb.from("settings").select("*").eq("id",1).single()]);
+ if(c.data)cats=c.data;if(m.data)menu=m.data;if(o.data)offers=o.data;
+ if(s.data){$("#pause").checked=s.data.paused;$("#sInsta").value=s.data.instapay;$("#sWallet").value=s.data.wallet}
+ $("#stockList").innerHTML=cats.map(c=>`<h4 style="margin:14px 0 6px">${esc(c.ar)}</h4><div class="stock">${menu.filter(i=>i.cat_id==c.id).map(i=>`<label class="chk"><span>${esc(i.ar)}</span><input type="checkbox" data-stock="${i.id}" ${i.available?"checked":""}></label>`).join("")}</div>`).join("");
+ const old=o=>o.items.reduce((a,id)=>a+(menu.find(i=>i.id==id)?.price||0),0);
+ $("#offerAdmin").innerHTML=offers.map(o=>`<label class="ofrow"><span class="sw" style="background:${esc(o.color)}"></span><div><b>${esc(o.title)}</b><div class="note">${esc(o.sub)}، بـ ${egp(o.price)} بدل ${egp(old(o))}</div></div><input type="checkbox" data-ofon="${esc(o.id)}" ${o.active?"checked":""} style="width:24px;height:24px;accent-color:var(--orange)"></label>`).join("");
+}
+function ring(){if(!audio)return;try{const t=audio.currentTime;[0,.18,.36].forEach((d,i)=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=[880,1175,1568][i];g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.3,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.16);o.connect(g).connect(audio.destination);o.start(t+d);o.stop(t+d+.18)})}catch(e){}}
+const ago=t=>{const m=Math.floor((Date.now()-new Date(t))/60000);return m<1?"دلوقتي":`من ${ar(m)} د`};
+function wa(o,kind){const msg=kind=="ready"?`أهلًا بيك\nأوردرك رقم ${o.id} جاهز، اتفضل استلمه من الكاشير.`:`أهلًا بيك\nللأسف أوردرك رقم ${o.id} اترفض: ${o.reason}\nكلّم الكاشير لو محتاج مساعدة.`;return `https://wa.me/2${o.phone}?text=${encodeURIComponent(msg)}`}
+function ocard(o){
+ const img=urls[o.shot_path]||"";let acts="";
+ if(o.status=="new")acts=`<button class="b-ok" data-act="prep" data-id="${o.id}">الفلوس وصلت، أكّد</button><button class="b-bad" data-act="rej" data-id="${o.id}">رفض</button>`;
+ if(o.status=="prep")acts=`<a class="b-wa" href="${esc(wa(o,"ready"))}" target="_blank" rel="noopener" data-act="ready" data-id="${o.id}">جاهز، ابعت واتساب</a>`;
+ if(o.status=="ready")acts=`<a class="b-gray" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit;border-radius:14px;min-height:44px;font-weight:700" href="${esc(wa(o,"ready"))}" target="_blank" rel="noopener">إعادة الرسالة</a><button class="b-blue" data-act="done" data-id="${o.id}">اتسلّم</button>`;
+ return `<div class="oc ${fresh.has(o.id)?"fresh":""}" data-seen="${o.id}"><div class="oh"><b>#${o.id}</b><span class="tb">ترابيزة ${o.table_no}</span><span class="note" data-age="${esc(o.created_at)}">${ago(o.created_at)}</span></div>
+ <ul>${o.lines.map(l=>`<li><span>${Number(l.q)} × ${esc(l.n)}${l.sub?`<small>${esc(l.sub)}</small>`:""}</span><span>${egp(l.p*l.q)}</span></li>`).join("")}</ul>${o.memo?`<div class="memo">${esc(o.memo)}</div>`:""}
+ <div class="pay">${img?`<img src="${esc(img)}" alt="سكرين التحويل" data-img>`:""}<div><strong>${egp(o.total)}</strong><br>${o.method=="instapay"?"إنستاباي":"محفظة"}، واتساب <bdi dir="ltr">${esc(o.phone)}</bdi>${o.status=="new"?`<br><span style="color:var(--warn);font-weight:700">شيّك على التطبيق إن المبلغ دخل</span>`:""}</div></div>
+ ${o.status!="new"?`<label class="posted ${o.posted?"yes":"no"}"><input type="checkbox" data-post="${o.id}" ${o.posted?"checked":""}>${o.posted?"اتسجل في سيستم الكاشير":"لسه متسجلش في سيستم الكاشير"}</label>`:""}<div class="acts2">${acts}</div></div>`;
+}
+function renderBoard(){
+ [["new","#lNew","#cNew"],["prep","#lPrep","#cPrep"],["ready","#lReady","#cReady"]].forEach(([s,l,c])=>{const L=orders.filter(o=>o.status==s);$(c).textContent=L.length;$(l).innerHTML=L.length?L.map(ocard).join(""):`<div class="empty">${s=="new"?"مفيش أوردرات جديدة":"فاضي"}</div>`});
+ const n=orders.filter(o=>o.status=="new").length;$("#tabBadge").textContent=n?`(${n})`:"";document.title=(n?`(${n}) `:"")+"شاشة الكاشير";
+}
+function renderDay(){
+ const ok=orders.filter(o=>["prep","ready","done"].includes(o.status)),sum=m=>ok.filter(o=>!m||o.method==m).reduce((a,o)=>a+o.total,0),np=ok.filter(o=>!o.posted).length,rej=orders.filter(o=>o.status=="rejected").length;
+ $("#pDay").innerHTML=`<div class="kpis"><div class="kpi"><span>أوردرات اتأكدت</span><b>${ok.length}</b></div><div class="kpi"><span>إجمالي اللي اتحصّل</span><b>${egp(sum())}</b></div><div class="kpi"><span>على إنستاباي</span><b>${egp(sum("instapay"))}</b></div><div class="kpi"><span>على المحفظة</span><b>${egp(sum("wallet"))}</b></div><div class="kpi"><span>مرفوض</span><b>${rej}</b></div><div class="kpi" style="${np?"background:#fde8e6;color:#8c2318":""}"><span>لسه متسجلش في الكاشير</span><b>${np}</b></div></div>
+ <p class="note">اليوم بيبدأ الساعة ٤ الفجر. طابق الأرقام دي مع حساب إنستاباي والمحفظة آخر اليوم.</p>
+ ${ok.length?`<div class="scroll"><table><tr><th>#</th><th>ترابيزة</th><th>الدفع</th><th>المبلغ</th></tr>${ok.map(o=>`<tr><td>${o.id}</td><td>${o.table_no}</td><td>${o.method=="instapay"?"إنستاباي":"محفظة"}</td><td class="num">${egp(o.total)}</td></tr>`).join("")}</table></div>`:""}`;
+}
+async function upd(id,patch){const o=orders.find(x=>x.id==id);if(o)Object.assign(o,patch);fresh.delete(+id);renderBoard();renderDay();const r=await sb.from("orders").update(patch).eq("id",id);if(r.error){err();loadOrders()}}
+document.addEventListener("click",e=>{
+ const a=e.target.closest("[data-act]");
+ if(a){const id=+a.dataset.id,k=a.dataset.act;if(k=="prep")upd(id,{status:"prep"});if(k=="ready")setTimeout(()=>upd(id,{status:"ready"}),50);if(k=="done")upd(id,{status:"done"});
+  if(k=="rej"){rejId=id;$("#reasons").innerHTML=REASONS.map(r=>`<button data-reason="${esc(r)}">${esc(r)}</button>`).join("");$("#mRej").classList.add("on")}}
+ const r=e.target.closest("[data-reason]");if(r){const reason=r.dataset.reason;$("#mRej").classList.remove("on");upd(rejId,{status:"rejected",reason});$("#waRej").href=wa(Object.assign({},orders.find(x=>x.id==rejId),{reason}),"rej");$("#mWa").classList.add("on")}
+ const im=e.target.closest("[data-img]");if(im){$("#bigImg").src=im.src;$("#mImg").classList.add("on")}
+ const sn=e.target.closest("[data-seen]");if(sn&&fresh.delete(+sn.dataset.seen))sn.classList.remove("fresh");
+ if(e.target.closest("[data-close]")||e.target.classList.contains("modal"))$$(".modal").forEach(m=>m.classList.remove("on"));
+ const t=e.target.closest("[data-tab]");if(t){$$("[data-tab]").forEach(b=>b.classList.toggle("on",b==t));["pOrders","pStock","pOffers","pDay","pSet"].forEach(p=>$("#"+p).hidden=p!=t.dataset.tab)}
+});
+document.addEventListener("change",async e=>{
+ const p=e.target.dataset.post;if(p)upd(+p,{posted:e.target.checked});
+ const s=e.target.dataset.stock;if(s){const r=await sb.from("menu_items").update({available:e.target.checked}).eq("id",+s);if(r.error){e.target.checked=!e.target.checked;err()}}
+ const f=e.target.dataset.ofon;if(f){const r=await sb.from("offers").update({active:e.target.checked}).eq("id",f);if(r.error){e.target.checked=!e.target.checked;err()}}
+ if(e.target.id=="pause"){const r=await sb.from("settings").update({paused:e.target.checked}).eq("id",1);if(r.error){e.target.checked=!e.target.checked;err()}}
+});
+$("#saveSet").onclick=async()=>{const r=await sb.from("settings").update({instapay:$("#sInsta").value.trim(),wallet:$("#sWallet").value.trim()}).eq("id",1);$("#setMsg").textContent=r.error?"محصلش حفظ":"اتحفظ"};
+boot();
+}
+</script>
+</body>
+</html>
